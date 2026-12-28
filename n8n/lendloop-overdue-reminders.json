@@ -1,0 +1,198 @@
+{
+  "name": "LendLoop - Overdue Reminders (daily)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 9,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "every-day-09:00-utc",
+      "name": "Every day 09:00 UTC",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Sign \"GET /overdue-loans <unix-seconds>\" for Convex (replay window 5 min).\nconst crypto = require('crypto');\nconst ts = Math.floor(Date.now() / 1000).toString();\nconst signature = crypto.createHmac('sha256', $env.LENDLOOP_AUTOMATION_SECRET)\n  .update(`GET /overdue-loans ${ts}`).digest('hex');\nreturn [{ json: { timestamp: ts, signature } }];"
+      },
+      "id": "sign-request",
+      "name": "Sign request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.CONVEX_HTTP_URL + '/overdue-loans' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-LendLoop-Timestamp",
+              "value": "={{ $json.timestamp }}"
+            },
+            {
+              "name": "X-LendLoop-Signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "fetch-overdue-loans",
+      "name": "Fetch overdue loans",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        680,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "// One item per overdue loan. Empty list => no reminders today.\nconst loans = $json.loans || [];\nreturn loans.map((loan) => ({ json: loan }));"
+      },
+      "id": "split-loans",
+      "name": "Split loans",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Mock reminder + build the signed, idempotent write-back for Convex.\n// externalId is stable per loan per day, so re-running the workflow\n// cannot double-count a reminder.\nconst crypto = require('crypto');\nconst loan = $json;\nconst today = new Date().toISOString().slice(0, 10);\nconst text = `Hi ${loan.borrowerName}, \"${loan.toolName}\" was due back on ${loan.dueDate}. Please return it or message the lender.`;\nconsole.log('[LendLoop reminder]', loan.borrowerEmail || '(no email)', text);\nconst body = {\n  requestId: loan.requestId,\n  externalId: `reminder-${loan.requestId}-${today}`,\n  channel: 'mock-log',\n};\nconst raw = JSON.stringify(body);\nconst signature = crypto.createHmac('sha256', $env.LENDLOOP_AUTOMATION_SECRET)\n  .update(raw).digest('hex');\nreturn [{ json: { ...loan, text, writeBackBody: raw, writeBackSignature: signature } }];"
+      },
+      "id": "remind-borrower-(mock)",
+      "name": "Remind borrower (mock)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CONVEX_HTTP_URL + '/reminder-status' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-LendLoop-Signature",
+              "value": "={{ $json.writeBackSignature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.writeBackBody }}",
+        "options": {}
+      },
+      "id": "write-reminder-status-back",
+      "name": "Write reminder status back",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        1340,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    }
+  ],
+  "connections": {
+    "Every day 09:00 UTC": {
+      "main": [
+        [
+          {
+            "node": "Sign request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign request": {
+      "main": [
+        [
+          {
+            "node": "Fetch overdue loans",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch overdue loans": {
+      "main": [
+        [
+          {
+            "node": "Split loans",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split loans": {
+      "main": [
+        [
+          {
+            "node": "Remind borrower (mock)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remind borrower (mock)": {
+      "main": [
+        [
+          {
+            "node": "Write reminder status back",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

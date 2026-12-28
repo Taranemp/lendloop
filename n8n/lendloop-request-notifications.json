@@ -1,0 +1,166 @@
+{
+  "name": "LendLoop - Request Notifications",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lendloop-events",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "id": "webhook",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Verify HMAC-SHA256 signature sent by Convex.\n// Secret comes from the n8n environment, never from the workflow JSON.\nconst crypto = require('crypto');\nconst secret = $env.LENDLOOP_WEBHOOK_SECRET;\nconst headers = $json.headers || {};\nconst signature = headers['x-lendloop-signature'] || '';\nconst rawBody = typeof $json.body === 'string' ? $json.body : JSON.stringify($json.body || {});\nconst expected = crypto.createHmac('sha256', secret).update(rawBody).digest('hex');\nconst valid = signature.length === expected.length &&\n  crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected));\nconst payload = typeof $json.body === 'string' ? JSON.parse($json.body || '{}') : ($json.body || {});\nreturn [{ json: { valid, ...payload } }];"
+      },
+      "id": "verify-hmac",
+      "name": "Verify HMAC",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "signature-valid?",
+      "name": "Signature valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        680,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Mock notification: swap this Code node for Email/Slack/Telegram in\n// production. Only minimal fields are used (name, tool, dates).\nconst e = $json;\nconst messages = {\n  request_created: `Hi ${e.recipientName}, someone wants to borrow your \"${e.toolName}\" (${e.startDate} to ${e.endDate}).`,\n  request_approved: `Hi ${e.recipientName}, your request for \"${e.toolName}\" was approved (${e.startDate} to ${e.endDate}).`,\n  request_declined: `Hi ${e.recipientName}, your request for \"${e.toolName}\" was declined.`,\n  loan_returned: `Hi ${e.recipientName}, \"${e.toolName}\" was marked returned. Thanks!`,\n};\nconst text = messages[e.event] || `LendLoop update: ${e.event} for \"${e.toolName}\".`;\nconsole.log('[LendLoop notification]', e.recipientEmail || '(no email)', text);\nreturn [{ json: { notified: true, channel: 'mock-log', to: e.recipientEmail, text } }];"
+      },
+      "id": "notify-user-(mock)",
+      "name": "Notify user (mock)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true }) }}",
+        "options": {}
+      },
+      "id": "respond-ok",
+      "name": "Respond OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, error: 'bad signature' }) }}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "id": "respond-401",
+      "name": "Respond 401",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        900,
+        420
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Verify HMAC",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify HMAC": {
+      "main": [
+        [
+          {
+            "node": "Signature valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Signature valid?": {
+      "main": [
+        [
+          {
+            "node": "Notify user (mock)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 401",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify user (mock)": {
+      "main": [
+        [
+          {
+            "node": "Respond OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

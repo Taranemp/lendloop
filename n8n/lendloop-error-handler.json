@@ -1,0 +1,46 @@
+{
+  "name": "LendLoop - Error Handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "error-trigger",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Central place for automation failures so they are visible, not silent.\n// Swap the log for Email/Slack alerting in production.\nconst e = $json;\nconsole.error('[LendLoop automation error]',\n  e.workflow?.name, e.execution?.error?.message || e.error?.message || 'unknown error');\nreturn [{ json: { logged: true, at: new Date().toISOString() } }];"
+      },
+      "id": "log-error",
+      "name": "Log error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Log error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

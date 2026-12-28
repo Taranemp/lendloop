@@ -1,0 +1,24 @@
+# Self-hosted n8n for local development.
+# Usage:  docker compose up -d   then open http://localhost:5678
+# Create the owner account on first visit, then import the JSON files
+# from ./n8n/ (Workflows -> Import from File).
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    environment:
+      # Lets Code nodes use Node's built-in crypto module (needed for HMAC).
+      - NODE_FUNCTION_ALLOW_BUILTIN=crypto
+      # Secrets live here / in n8n credentials -- never inside workflow JSON.
+      # Copy .env.example values into a local .env file for docker compose,
+      # or export these in your shell before `docker compose up`.
+      - LENDLOOP_WEBHOOK_SECRET=${LENDLOOP_WEBHOOK_SECRET:-change-me}
+      - LENDLOOP_AUTOMATION_SECRET=${LENDLOOP_AUTOMATION_SECRET:-change-me-too}
+      - CONVEX_HTTP_URL=${CONVEX_HTTP_URL:-https://your-deployment.convex.site}
+      - GENERIC_TIMEZONE=UTC
+    volumes:
+      - n8n_data:/home/node/.n8n
+volumes:
+  n8n_data:
