@@ -9,9 +9,9 @@ import { isConvexConfigured } from "@/lib/demo-data";
 // so a non-admin opening this page simply gets an error state.
 function LiveAdmin() {
   const me = useQuery(api.users.me);
-  const loans = useQuery(api.requests.listAllLoans);
-  const users = useQuery(api.users.listUsers);
-  const tools = useQuery(api.tools.listAll, {});
+  const loans = useQuery(api.requests.listAllLoans, me?.role === "admin" ? {} : "skip");
+  const users = useQuery(api.users.listUsers, me?.role === "admin" ? {} : "skip");
+  const tools = useQuery(api.tools.listAll, me ? {} : "skip");
   const removeTool = useMutation(api.tools.remove);
   const setTrusted = useMutation(api.users.setTrustedLender);
 

@@ -13,10 +13,10 @@ function LiveDashboard() {
   const ensureUser = useMutation(api.users.ensureCurrentUser);
   const me = useQuery(api.users.me);
   const [category, setCategory] = useState("");
-  const tools = useQuery(api.tools.listAll, category ? { category } : {});
-  const myListings = useQuery(api.tools.myListings);
-  const myRequests = useQuery(api.requests.myRequests);
-  const incoming = useQuery(api.requests.incomingRequests);
+  const tools = useQuery(api.tools.listAll, me ? (category ? { category } : {}) : "skip");
+  const myListings = useQuery(api.tools.myListings, me ? {} : "skip");
+  const myRequests = useQuery(api.requests.myRequests, me ? {} : "skip");
+  const incoming = useQuery(api.requests.incomingRequests, me ? {} : "skip");
 
   const createTool = useMutation(api.tools.create);
   const removeTool = useMutation(api.tools.remove);
