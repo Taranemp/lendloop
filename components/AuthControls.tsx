@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { SignedIn, SignedOut, SignInButton, UserButton } from "@clerk/nextjs";
+import { Show, SignInButton, UserButton } from "@clerk/nextjs";
 import { isClerkConfigured } from "@/lib/demo-data";
 
 // Header sign-in controls. In demo mode (no Clerk key) this renders a
@@ -16,17 +16,17 @@ export default function AuthControls() {
   }
   return (
     <>
-      <SignedOut>
+      <Show when="signed-out">
         <SignInButton mode="modal">
           <button className="btn">Sign in to lend or borrow</button>
         </SignInButton>
-      </SignedOut>
-      <SignedIn>
+      </Show>
+      <Show when="signed-in">
         <span className="row">
           <Link href="/dashboard">Dashboard</Link>
           <UserButton />
         </span>
-      </SignedIn>
+      </Show>
     </>
   );
 }
